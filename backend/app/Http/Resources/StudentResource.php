@@ -14,6 +14,15 @@ class StudentResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        return parent::toArray($request);
+        // The table says class_year, the API speaks classYear (like Angular).
+        return [
+            'id' => $this->id,
+            'name' => $this->name,
+            'faculty' => $this->faculty,
+            'classYear' => $this->class_year,
+            'quote' => $this->quote,
+            'photo' => $this->photo,
+            'featured' => $this->featured,
+        ];
     }
 }
