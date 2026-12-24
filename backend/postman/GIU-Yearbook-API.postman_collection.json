@@ -1,0 +1,694 @@
+{
+  "info": {
+    "name": "GIU Yearbook API",
+    "description": "Lab 9 and Lab 10C. Run the whole collection in order.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:8000/api"
+    },
+    {
+      "key": "origin",
+      "value": "http://127.0.0.1:8000"
+    },
+    {
+      "key": "studentId",
+      "value": "1"
+    },
+    {
+      "key": "xsrf",
+      "value": ""
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Always ask for JSON (otherwise a failed request becomes an HTML redirect).",
+          "pm.request.headers.upsert({ key: 'Accept', value: 'application/json' });",
+          "",
+          "// Pretend to be the Angular app. Sanctum only starts a session for",
+          "// requests that come from a trusted frontend (SANCTUM_STATEFUL_DOMAINS).",
+          "pm.request.headers.upsert({ key: 'Origin', value: 'http://localhost:4200' });",
+          "pm.request.headers.upsert({ key: 'Referer', value: 'http://localhost:4200/' });",
+          "",
+          "// Laravel puts the CSRF token in a cookie called XSRF-TOKEN. A browser app",
+          "// copies it into the X-XSRF-TOKEN header (URL-decoded). We do the same.",
+          "// (The command-line runner, newman, has no cookies here, so we fall back to the",
+          "// copy that the collection's test script saves after every response.)",
+          "const xsrf = pm.cookies.get('XSRF-TOKEN') || pm.collectionVariables.get('xsrf');",
+          "if (xsrf) {",
+          "  pm.request.headers.upsert({ key: 'X-XSRF-TOKEN', value: decodeURIComponent(xsrf) });",
+          "}"
+        ]
+      }
+    },
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Remember the newest CSRF token for the pre-request script.",
+          "if (pm.cookies.has('XSRF-TOKEN')) {",
+          "  pm.collectionVariables.set('xsrf', pm.cookies.get('XSRF-TOKEN'));",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "Auth",
+      "description": "The login flow, step by step. Start signed out.",
+      "item": [
+        {
+          "name": "A1 Get CSRF cookie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));",
+                  "",
+                  "pm.test('Laravel set the XSRF-TOKEN cookie', () => {",
+                  "  pm.expect(pm.cookies.has('XSRF-TOKEN')).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/sanctum/csrf-cookie"
+          },
+          "response": []
+        },
+        {
+          "name": "A2 Who am I (signed out)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: a visitor is not signed in', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/me"
+          },
+          "response": []
+        },
+        {
+          "name": "A3 Login (wrong password)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 with the message the login page shows', () => {",
+                  "  pm.response.to.have.status(422);",
+                  "  pm.expect(pm.response.json().message).to.eql('Wrong username or password');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"mock.user@student.giu-uni.de\",\n  \"password\": \"wrong-password\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "A4 Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('answers with the user Angular expects', () => {",
+                  "  const user = pm.response.json();",
+                  "  pm.expect(user.name).to.eql('Maya Hassan');",
+                  "  pm.expect(user.studentId).to.be.a('number');",
+                  "});",
+                  "",
+                  "pm.test('Laravel started a session cookie', () => {",
+                  "  pm.expect(pm.cookies.has('laravel_session')).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"mock.user@student.giu-uni.de\",\n  \"password\": \"password123\",\n  \"remember\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "A5 Who am I",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK: the cookie identifies us', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('it is Maya', () => pm.expect(pm.response.json().name).to.eql('Maya Hassan'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/me"
+          },
+          "response": []
+        },
+        {
+          "name": "A6 Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/logout"
+          },
+          "response": []
+        },
+        {
+          "name": "A7 Who am I (after logout)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: a visitor is not signed in', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/auth/me"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Protected writes (signed out)",
+      "description": "Runs after A6, so nobody is signed in.",
+      "item": [
+        {
+          "name": "P1 Create (signed out)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: creating needs a login', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/students",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Student\",\n  \"faculty\": \"Design\",\n  \"classYear\": 2028,\n  \"quote\": \"Created by Postman.\",\n  \"featured\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "P2 Change (signed out)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: changing needs a login', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/students/{{studentId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"featured\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "P3 Delete (signed out)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('401: deleting needs a login', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/students/{{studentId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "P4 List (signed out)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200: reading is public', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/students"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Sign in",
+      "description": "The requests below need a session.",
+      "item": [
+        {
+          "name": "A1 Get CSRF cookie",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));",
+                  "",
+                  "pm.test('Laravel set the XSRF-TOKEN cookie', () => {",
+                  "  pm.expect(pm.cookies.has('XSRF-TOKEN')).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{origin}}/sanctum/csrf-cookie"
+          },
+          "response": []
+        },
+        {
+          "name": "A4 Login",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('answers with the user Angular expects', () => {",
+                  "  const user = pm.response.json();",
+                  "  pm.expect(user.name).to.eql('Maya Hassan');",
+                  "  pm.expect(user.studentId).to.be.a('number');",
+                  "});",
+                  "",
+                  "pm.test('Laravel started a session cookie', () => {",
+                  "  pm.expect(pm.cookies.has('laravel_session')).to.eql(true);",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"mock.user@student.giu-uni.de\",\n  \"password\": \"password123\",\n  \"remember\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Students (signed in)",
+      "description": "The CRUD requests. Every write needs the session from the folder above.",
+      "item": [
+        {
+          "name": "1 List students",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('has data and meta, at most 2 students', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.data.length).to.be.at.most(2);",
+                  "  pm.expect(body.meta).to.include.keys('current_page', 'last_page', 'total');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/students?per_page=2"
+          },
+          "response": []
+        },
+        {
+          "name": "2 Create a student (P1)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('201 Created', () => pm.response.to.have.status(201));",
+                  "",
+                  "pm.test('speaks classYear', () => pm.expect(pm.response.json().data.classYear).to.eql(2028));",
+                  "",
+                  "// The next requests use the student we just created.",
+                  "pm.collectionVariables.set('studentId', pm.response.json().data.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/students",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Student\",\n  \"faculty\": \"Design\",\n  \"classYear\": 2028,\n  \"quote\": \"Created by Postman.\",\n  \"featured\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "3 Show the student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('it is the new student', () => pm.expect(pm.response.json().data.name).to.eql('Test Student'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/students/{{studentId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "4 Change one field (P2)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('featured changed', () => pm.expect(pm.response.json().data.featured).to.eql(true));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/students/{{studentId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"featured\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "5 Replace the student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('name changed', () => pm.expect(pm.response.json().data.name).to.eql('Test Student Two'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/students/{{studentId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Student Two\",\n  \"faculty\": \"Design\",\n  \"classYear\": 2028,\n  \"quote\": \"Created by Postman.\",\n  \"featured\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "6 Create with a wrong faculty",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('422 Unprocessable Content', () => pm.response.to.have.status(422));",
+                  "",
+                  "pm.test('names the wrong field', () => pm.expect(pm.response.json().errors).to.have.property('faculty'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/students",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Test Student\",\n  \"faculty\": \"Medicine\",\n  \"classYear\": 2028,\n  \"quote\": \"Created by Postman.\",\n  \"featured\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "7 Search and filter",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "",
+                  "pm.test('only Design students', () => {",
+                  "  pm.response.json().data.forEach((s) => pm.expect(s.faculty).to.eql('Design'));",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/students?search=test&faculty=Design&sort=name"
+          },
+          "response": []
+        },
+        {
+          "name": "8 Delete the student (P3)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/students/{{studentId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "9 Show the deleted student",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('404 Not Found', () => pm.response.to.have.status(404));",
+                  "",
+                  "pm.collectionVariables.set('studentId', 1);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/students/{{studentId}}"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Sign out",
+      "description": "Ends the session.",
+      "item": [
+        {
+          "name": "A6 Logout",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('204 No Content', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/auth/logout"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

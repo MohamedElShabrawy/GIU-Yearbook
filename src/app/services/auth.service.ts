@@ -1,6 +1,6 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, tap } from 'rxjs';
+import { Observable, of, switchMap, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
 
 export interface User {
@@ -19,7 +19,7 @@ export class AuthService {
   private http = inject(HttpClient);
 
   // Switch between mock-api and real backend automatically
-  private baseUrl = environment.useMockApi ? '/mock-api' : `${environment.apiUrl}/auth`;
+  private baseUrl = environment.useMockAuth ? '/mock-api' : `${environment.apiUrl}/auth`;
 
   // Signal holding the signed-in user state.
   // Only this service can change it; everybody else gets a read-only view.
@@ -29,20 +29,32 @@ export class AuthService {
 
   /**
    * STEP 1: Login
-   * POST /mock-api/login
+   * POST /api/auth/login (or /mock-api/login)
    * Expects: { email, password, remember }
    */
   login(credentials: LoginPayload): Observable<User> {
-    return this.http
-      .post<User>(`${this.baseUrl}/login`, credentials, {
-        withCredentials: true, // IMPORTANT: Allows browser to store the HttpOnly cookie
-      })
-      .pipe(tap((user) => this._currentUser.set(user)));
+    // LAB 9B: Laravel Sanctum wants a CSRF cookie BEFORE the first POST.
+    // GET /sanctum/csrf-cookie answers with a Set-Cookie header called
+    // XSRF-TOKEN. Angular then copies that cookie into an X-XSRF-TOKEN
+    // header on every POST by itself (for relative URLs like /api/...).
+    // The mock server needs none of this, so we skip the call there.
+    const csrf$: Observable<unknown> = environment.useMockAuth
+      ? of(null)
+      : this.http.get('/sanctum/csrf-cookie', { withCredentials: true });
+
+    return csrf$.pipe(
+      switchMap(() =>
+        this.http.post<User>(`${this.baseUrl}/login`, credentials, {
+          withCredentials: true, // IMPORTANT: Allows browser to store the HttpOnly cookie
+        }),
+      ),
+      tap((user) => this._currentUser.set(user)),
+    );
   }
 
   /**
    * STEP 2: Check current session ("Who am I?")
-   * GET /mock-api/me
+   * GET /api/auth/me (or /mock-api/me)
    */
   checkSession(): Observable<User> {
     return this.http
@@ -59,7 +71,7 @@ export class AuthService {
 
   /**
    * STEP 3: Logout
-   * POST /mock-api/logout
+   * POST /api/auth/logout (or /mock-api/logout)
    */
   logout(): Observable<void> {
     return this.http
